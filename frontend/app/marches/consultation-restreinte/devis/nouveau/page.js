@@ -9,9 +9,10 @@ import IncotermChamp from "../../../../../lib/components/IncotermChamp";
 import EcheancierEditor from "../../../../../lib/components/EcheancierEditor";
 import { echeancierValide, pourApi } from "../../../../../lib/echeancier";
 import LigneProduitOutils from "../../../../../lib/components/LigneProduitOutils";
+import DesignationLigne, { ChampDescriptionLigne } from "../../../../../lib/components/DesignationLigne";
 import { MENTIONS_PRIX_SUGGEREES, analyserSaisiePrix, montantLigneSaisie, totauxPrevisualises } from "../../../../../lib/prixLigne";
 
-const LIGNE_VIDE = { designation: "", unite: "U", quantite: 1, prix_unitaire_ht: "" };
+const LIGNE_VIDE = { designation: "", description: "", unite: "U", quantite: 1, prix_unitaire_ht: "" };
 
 // useSearchParams() impose que le composant qui l'utilise soit rendu a
 // l'interieur d'un <Suspense> - sinon "npm run build" echoue au moment du
@@ -100,6 +101,7 @@ function NouveauDevisFormulaire() {
         numero: form.numero.trim() || undefined,
         lignes: lignes.map((l) => ({
           designation: l.designation,
+          description: l.description || "",
           unite: l.unite,
           quantite: Number(l.quantite),
           // Nombre OU mention texte (NC...) : le serveur tranche et recalcule.
@@ -208,6 +210,7 @@ function NouveauDevisFormulaire() {
                       onChange={(e) => majLigne(index, "designation", e.target.value)}
                       style={inputStyleCompact}
                     />
+<ChampDescriptionLigne valeur={ligne.description} onChange={(v) => majLigne(index, "description", v)} placeholder={t("venteDescriptionLignePlaceholder")} style={inputStyleCompact} />
 <LigneProduitOutils ligne={ligne} onPatch={(champs) => Object.entries(champs).forEach(([k, v]) => majLigne(index, k, v))} />
                   </td>
                   <td style={{ padding: "4px 6px" }}>

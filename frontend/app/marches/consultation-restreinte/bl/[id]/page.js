@@ -6,6 +6,7 @@ import { api, estAdmin, getUtilisateurCourant } from "../../../../../lib/api";
 import { useLangue } from "../../../../../lib/i18n/LanguageContext";
 import AppShell from "../../../../../lib/components/AppShell";
 import PartageVente from "../../../../../lib/components/PartageVente";
+import DesignationLigne from "../../../../../lib/components/DesignationLigne";
 
 // Formate une date "YYYY-MM-DD" en "JJ/MM/AAAA" sans jamais passer par un
 // objet Date JS (qui reintroduirait une conversion de fuseau horaire cote
@@ -89,7 +90,7 @@ export default function BlDetailPage() {
     setErreur("");
     try {
       const maj = await api.patchBl(bl.id, {
-        lignes: lignesEdition.map((l) => ({ id: l.id, designation: l.designation, unite: l.unite, quantite_livree: Number(l.quantite_livree) })),
+        lignes: lignesEdition.map((l) => ({ id: l.id, designation: l.designation, description: l.description, unite: l.unite, quantite_livree: Number(l.quantite_livree) })),
       });
       setBl(maj);
       setLignesEdition(maj.lignes.map((l) => ({ ...l })));
@@ -225,7 +226,7 @@ export default function BlDetailPage() {
             {lignesAffichees.map((l, index) => (
               <tr key={l.id || index} style={{ borderBottom: "1px solid var(--line-soft)" }}>
                 {(bl.lignes || []).some((l) => l.reference) && <td className="mono" style={{ padding: "6px 4px", fontSize: 12 }}>{l.reference || ""}</td>}
-                <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.designation}</td>
+                <td style={{ padding: "6px 4px", fontSize: 12.5 }}><DesignationLigne ligne={l} /></td>
                 <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.unite}</td>
                 {suiviReste && (
                   <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right" }}>

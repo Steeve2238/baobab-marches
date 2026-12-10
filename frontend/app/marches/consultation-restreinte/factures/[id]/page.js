@@ -11,6 +11,7 @@ import ModeReglementSelect from "../../../../../lib/components/ModeReglementSele
 import PartageVente from "../../../../../lib/components/PartageVente";
 import IncotermChamp from "../../../../../lib/components/IncotermChamp";
 import { remisesParLigne } from "../../../../../lib/remiseLignes";
+import DesignationLigne from "../../../../../lib/components/DesignationLigne";
 
 // Formate une date "YYYY-MM-DD" en "JJ/MM/AAAA" sans jamais passer par un
 // objet Date JS (qui reintroduirait une conversion de fuseau horaire cote
@@ -252,7 +253,7 @@ export default function FactureVenteDetailPage() {
             <tbody>
               {facture.lignes.map((l) => (
                 <tr key={l.id} style={{ borderBottom: "1px solid var(--line-soft)" }}>
-                  <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.designation}</td>
+                  <td style={{ padding: "6px 4px", fontSize: 12.5 }}><DesignationLigne ligne={l} /></td>
                   <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right" }}>{Number(l.quantite).toLocaleString()}</td>
                   <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right" }}>{Number(l.deja_livree).toLocaleString()}</td>
                   <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right", fontWeight: 700, color: Number(l.reste_a_livrer) > 0 ? "var(--ocre)" : "#2E7D5B" }}>
@@ -354,7 +355,7 @@ export default function FactureVenteDetailPage() {
             {facture.lignes.map((l) => (
               <tr key={l.id} style={{ borderBottom: "1px solid var(--line-soft)" }}>
                 {(facture.lignes || []).some((l) => l.reference) && <td className="mono" style={{ padding: "6px 4px", fontSize: 12 }}>{l.reference || ""}</td>}
-                <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.designation}</td>
+                <td style={{ padding: "6px 4px", fontSize: 12.5 }}><DesignationLigne ligne={l} /></td>
                 <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.unite}</td>
                 <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right" }}>{Number(l.quantite).toLocaleString()}</td>
                 <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right" }}>{Number(l.prix_unitaire_ht).toLocaleString()}</td>

@@ -9,6 +9,25 @@ const { montantEnLettres, premiereLettreMajuscule } = require("../utils/montantE
 const H = pdfs.helpers;
 const { PETROLE, GRIS, LIGNE } = H;
 const ROUGE = "#A8402B";
+// Designation en deux phrases (retour client du 10/12/2026) : designation en bleu, 2e phrase a la ligne suivante en vert.
+// Sans 2e phrase, la designation reste en noir comme avant.
+const BLEU_DESIGNATION = "#1F5FBF";
+const VERT_DESCRIPTION = "#1E7B3A";
+function hauteurDesignation(doc, l, w) {
+  doc.font("Helvetica").fontSize(8.5);
+  let h = doc.heightOfString(l.designation || "", { width: w });
+  if (l.description) {
+    doc.font("Helvetica-Oblique").fontSize(8);
+    h += 2 + doc.heightOfString(String(l.description), { width: w });
+  }
+  return h;
+}
+function ecrireDesignation(doc, l, x, y, w) {
+  const duo = !!l.description;
+  doc.font("Helvetica").fontSize(8.5).fillColor(duo ? BLEU_DESIGNATION : "#000").text(l.designation || "", x, y, { width: w });
+  if (duo) doc.font("Helvetica-Oblique").fontSize(8).fillColor(VERT_DESCRIPTION).text(String(l.description), x, doc.y + 2, { width: w });
+  doc.font("Helvetica").fontSize(8.5).fillColor("#000");
+}
 
 const nb = (n) => {
   const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -112,7 +131,7 @@ function tableau(doc, d, remises) {
   for (const l of lignes) {
     const nc = l.non_chiffre === true;
     doc.font("Helvetica").fontSize(8.5);
-    const h = Math.max(20, doc.heightOfString(l.designation || "", { width: cols[aRef ? 1 : 0].w - 6 }) + 10);
+    const h = Math.max(20, hauteurDesignation(doc, l, cols[aRef ? 1 : 0].w - 6) + 10);
     if (doc.y + h > H.basPage(doc)) {
       doc.addPage();
       entete();
@@ -122,6 +141,10 @@ function tableau(doc, d, remises) {
     cols.forEach((c, i) => {
       const x = xs[i] + 3;
       const w = c.w - 6;
+      if (c.k === "des") {
+        ecrireDesignation(doc, l, x, y + 5, w);
+        return;
+      }
       const r = remises.get(l.id);
       let v = "";
       if (c.k === "ref") v = l.reference || "";
@@ -269,14 +292,22 @@ function tableauGenerique(doc, cols, lignes) {
   entete();
   for (const l of lignes) {
     doc.font("Helvetica").fontSize(8.5);
-    const h = Math.max(20, doc.heightOfString(String(cols[iDes >= 0 ? iDes : 0].v(l) || ""), { width: ws[iDes >= 0 ? iDes : 0] - 6 }) + 10);
+    const duo = iDes >= 0 && cols[iDes].deuxPhrases;
+    const hDes = duo ? hauteurDesignation(doc, { designation: String(cols[iDes].v(l) || ""), description: l.description }, ws[iDes] - 6) : doc.heightOfString(String(cols[iDes >= 0 ? iDes : 0].v(l) || ""), { width: ws[iDes >= 0 ? iDes : 0] - 6 });
+    const h = Math.max(20, hDes + 10);
     if (doc.y + h > H.basPage(doc)) {
       doc.addPage();
       entete();
     }
     const y = doc.y;
     doc.font("Helvetica").fontSize(8.5).fillColor("#000");
-    cols.forEach((c, i) => doc.text(String(c.v(l) ?? ""), xs[i] + 3, y + 5, { width: ws[i] - 6, align: c.al || "left", lineBreak: !!c.des }));
+    cols.forEach((c, i) => {
+      if (c.des && c.deuxPhrases) {
+        ecrireDesignation(doc, { designation: String(c.v(l) ?? ""), description: l.description }, xs[i] + 3, y + 5, ws[i] - 6);
+        return;
+      }
+      doc.text(String(c.v(l) ?? ""), xs[i] + 3, y + 5, { width: ws[i] - 6, align: c.al || "left", lineBreak: !!c.des });
+    });
     doc.moveTo(x0, y + h).lineTo(x0 + L, y + h).lineWidth(0.4).strokeColor(LIGNE).stroke();
     doc.y = y + h;
   }
@@ -306,7 +337,7 @@ async function bonLivraisonPdf(d, e, opts = {}) {
   const aRef = lignes.some((l) => l.reference);
   tableauGenerique(doc, [
     ...(aRef ? [{ lib: "Réf.", p: 12, v: (l) => l.reference || "" }] : []),
-    { lib: "Désignation", p: 56, des: true, v: (l) => l.designation },
+    { lib: "Désignation", p: 56, des: true, deuxPhrases: true, v: (l) => l.designation },
     { lib: "Unité", p: 10, al: "center", v: (l) => l.unite || "" },
     { lib: "Qté livrée", p: 14, al: "right", v: (l) => qte(l.quantite_livree) },
   ], lignes);

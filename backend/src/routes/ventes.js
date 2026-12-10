@@ -224,6 +224,15 @@ function analyserPrixLigne(brut) {
   return { chiffre: false, mention: normaliserMentionPrix(texte) };
 }
 
+// Deuxieme phrase de la designation (retour client du 10/12/2026) : texte libre affiche sous la designation, en vert
+// (la designation etant en bleu). Facultatif ; espaces normalises, 500 caracteres maximum, NULL si vide.
+const DESCRIPTION_LIGNE_MAX = 500;
+function normaliserDescriptionLigne(brut) {
+  if (typeof brut !== "string") return null;
+  const texte = brut.replace(/\s+/g, " ").trim();
+  return texte ? texte.slice(0, DESCRIPTION_LIGNE_MAX) : null;
+}
+
 function normaliserMentionPrix(brut) {
   const texte = String(brut === undefined || brut === null ? "" : brut).replace(/\s+/g, " ").trim();
   return (texte || MENTION_PRIX_DEFAUT).slice(0, MENTION_PRIX_MAX);
@@ -272,6 +281,7 @@ function calculerLignesEtTotaux(lignesBrutes, tauxTva, pourcentageRemiseBrut) {
   for (const brut of lignesBrutes) {
     const quantite = Number(brut.quantite);
     const designation = typeof brut.designation === "string" ? brut.designation.trim() : "";
+    const description = normaliserDescriptionLigne(brut.description);
     const prix = analyserPrixLigne(brut);
     if (!designation || !Number.isFinite(quantite) || quantite <= 0 || prix.invalide) {
       return { erreur: "LIGNE_INVALIDE" };
@@ -280,6 +290,7 @@ function calculerLignesEtTotaux(lignesBrutes, tauxTva, pourcentageRemiseBrut) {
       nbNonChiffrees += 1;
       lignes.push({
         designation,
+        description,
         unite: (brut.unite || "U").trim(),
         quantite,
         prix_unitaire_ht: 0,
@@ -293,6 +304,7 @@ function calculerLignesEtTotaux(lignesBrutes, tauxTva, pourcentageRemiseBrut) {
     const montantHt = Math.round(quantite * prix.valeur * 100) / 100;
     lignes.push({
       designation,
+      description,
       unite: (brut.unite || "U").trim(),
       quantite,
       prix_unitaire_ht: prix.valeur,
@@ -371,7 +383,7 @@ function normaliserStatutImport(brut) {
 
 async function chargerLignesDevis(devisId) {
   const result = await db.query(
-    `SELECT id, ordre, designation, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix,
+    `SELECT id, ordre, designation, description, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix,
             produit_id, cout_revient_unitaire_ht, reference
      FROM devis_ligne WHERE devis_id = $1 ORDER BY ordre ASC`,
     [devisId]
@@ -381,7 +393,7 @@ async function chargerLignesDevis(devisId) {
 
 async function chargerLignesFacture(factureId) {
   const result = await db.query(
-    `SELECT id, ordre, designation, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix, reference, produit_id
+    `SELECT id, ordre, designation, description, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix, reference, produit_id
      FROM facture_vente_ligne WHERE facture_vente_id = $1 ORDER BY ordre ASC`,
     [factureId]
   );
@@ -405,7 +417,7 @@ function sqlDejaLivree(flAlias, fAlias, exclureBlExpr) {
 // Etat de livraison d'une facture, ligne par ligne : quantite facturee, deja livree, reste a livrer.
 async function etatLivraisonFacture(q, factureId) {
   const r = await q.query(
-    `SELECT fl.id, fl.ordre, fl.designation, fl.unite, fl.reference, fl.produit_id, fl.quantite,
+    `SELECT fl.id, fl.ordre, fl.designation, fl.description, fl.unite, fl.reference, fl.produit_id, fl.quantite,
             ${sqlDejaLivree("fl", "f", null)} AS deja_livree
      FROM facture_vente_ligne fl JOIN facture_vente f ON f.id = fl.facture_vente_id
      WHERE fl.facture_vente_id = $1 ORDER BY fl.ordre ASC`,
@@ -433,7 +445,7 @@ async function blDepasseLeReste(q, blId) {
 
 async function chargerLignesBl(blId) {
   const result = await db.query(
-    `SELECT l.id, l.ordre, l.designation, l.unite, l.quantite_livree, l.reference, l.produit_id, l.facture_ligne_id,
+    `SELECT l.id, l.ordre, l.designation, l.description, l.unite, l.quantite_livree, l.reference, l.produit_id, l.facture_ligne_id,
             fl.quantite AS quantite_facturee,
             CASE WHEN fl.id IS NULL THEN NULL ELSE ${sqlDejaLivree("fl", "f", "l.bon_livraison_id")} END AS deja_livree
      FROM bon_livraison_ligne l
@@ -1261,10 +1273,10 @@ router.post("/devis", async (req, res) => {
     for (const ligne of calcul.lignes) {
       await client.query(
         `INSERT INTO devis_ligne (id, devis_id, ordre, designation, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix,
-                                  produit_id, cout_revient_unitaire_ht, reference)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+                                  produit_id, cout_revient_unitaire_ht, reference, description)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [uuidv4(), devis.id, ordre++, ligne.designation, ligne.unite, ligne.quantite, ligne.prix_unitaire_ht, ligne.montant_ht, ligne.non_chiffre, ligne.mention_prix,
-         ligne.produit_id, ligne.cout_revient_unitaire_ht, ligne.reference]
+         ligne.produit_id, ligne.cout_revient_unitaire_ht, ligne.reference, ligne.description]
       );
     }
 
@@ -1353,7 +1365,7 @@ router.patch("/devis/:id", verrouPortail("DEVIS"), async (req, res) => {
     // les totaux a partir des lignes existantes.
     if (lignes || pourcentage_remise !== undefined || tauxChange) {
       const lignesPourCalcul = lignes || (await chargerLignesDevis(id)).map((l) => ({
-        designation: l.designation, unite: l.unite, quantite: l.quantite, prix_unitaire_ht: l.prix_unitaire_ht,
+        designation: l.designation, description: l.description, unite: l.unite, quantite: l.quantite, prix_unitaire_ht: l.prix_unitaire_ht,
         non_chiffre: l.non_chiffre, mention_prix: l.mention_prix,
       }));
       const remisePourCalcul = pourcentage_remise !== undefined ? pourcentage_remise : devisActuel.pourcentage_remise;
@@ -1386,10 +1398,10 @@ router.patch("/devis/:id", verrouPortail("DEVIS"), async (req, res) => {
         for (const ligne of calcul.lignes) {
           await client.query(
             `INSERT INTO devis_ligne (id, devis_id, ordre, designation, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix,
-                                      produit_id, cout_revient_unitaire_ht, reference)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+                                      produit_id, cout_revient_unitaire_ht, reference, description)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
             [uuidv4(), id, ordre++, ligne.designation, ligne.unite, ligne.quantite, ligne.prix_unitaire_ht, ligne.montant_ht, ligne.non_chiffre, ligne.mention_prix,
-             ligne.produit_id, ligne.cout_revient_unitaire_ht, ligne.reference]
+             ligne.produit_id, ligne.cout_revient_unitaire_ht, ligne.reference, ligne.description]
           );
         }
       }
@@ -1568,7 +1580,7 @@ router.patch("/devis/:id/client", verrouPortail("DEVIS"), async (req, res) => {
       tauxCible = await tauxTvaApplicable(client, req.user.tenantId, client_commercial_id);
       if (tauxCible !== Number(devisActuel.taux_tva_pourcentage)) {
         const lignesPourCalcul = (await chargerLignesDevis(id)).map((l) => ({
-          designation: l.designation, unite: l.unite, quantite: l.quantite, prix_unitaire_ht: l.prix_unitaire_ht,
+          designation: l.designation, description: l.description, unite: l.unite, quantite: l.quantite, prix_unitaire_ht: l.prix_unitaire_ht,
           non_chiffre: l.non_chiffre, mention_prix: l.mention_prix,
         }));
         const calcul = calculerLignesEtTotaux(lignesPourCalcul, tauxCible, devisActuel.pourcentage_remise);
@@ -2103,9 +2115,9 @@ router.post("/devis/:id/generer-facture", async (req, res) => {
     let ordre = 0;
     for (const ligne of lignesDevis) {
       await client.query(
-        `INSERT INTO facture_vente_ligne (id, facture_vente_id, ordre, designation, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix, reference, produit_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [uuidv4(), facture.id, ordre++, ligne.designation, ligne.unite, ligne.quantite, ligne.prix_unitaire_ht, ligne.montant_ht, ligne.non_chiffre === true, ligne.mention_prix || null, ligne.reference || null, ligne.produit_id || null]
+        `INSERT INTO facture_vente_ligne (id, facture_vente_id, ordre, designation, unite, quantite, prix_unitaire_ht, montant_ht, non_chiffre, mention_prix, reference, produit_id, description)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [uuidv4(), facture.id, ordre++, ligne.designation, ligne.unite, ligne.quantite, ligne.prix_unitaire_ht, ligne.montant_ht, ligne.non_chiffre === true, ligne.mention_prix || null, ligne.reference || null, ligne.produit_id || null, ligne.description || null]
       );
     }
 
@@ -2314,9 +2326,9 @@ router.post("/factures/:id/generer-bl", async (req, res) => {
     let ordre = 0;
     for (const ligne of aLivrer) {
       await client.query(
-        `INSERT INTO bon_livraison_ligne (id, bon_livraison_id, ordre, designation, unite, quantite_livree, reference, produit_id, facture_ligne_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [uuidv4(), bl.id, ordre++, ligne.designation, ligne.unite, ligne.reste_a_livrer, ligne.reference || null, ligne.produit_id || null, ligne.id]
+        `INSERT INTO bon_livraison_ligne (id, bon_livraison_id, ordre, designation, unite, quantite_livree, reference, produit_id, facture_ligne_id, description)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [uuidv4(), bl.id, ordre++, ligne.designation, ligne.unite, ligne.reste_a_livrer, ligne.reference || null, ligne.produit_id || null, ligne.id, ligne.description || null]
       );
     }
 
@@ -2355,7 +2367,7 @@ router.patch("/bl/:id", verrouPortail("BON_LIVRAISON"), async (req, res) => {
       // Le lien article (reference interne + produit) des lignes existantes est conserve : retrouve par id de ligne,
       // sinon par produit_id fourni, toujours reverifie en base (jamais fait confiance au frontend).
       const anciennes = (
-        await client.query(`SELECT id, produit_id, reference, facture_ligne_id FROM bon_livraison_ligne WHERE bon_livraison_id = $1`, [id])
+        await client.query(`SELECT id, produit_id, reference, facture_ligne_id, description FROM bon_livraison_ligne WHERE bon_livraison_id = $1`, [id])
       ).rows;
       const produitParLigne = new Map(anciennes.map((l) => [l.id, l.produit_id]));
       const ancienneParId = new Map(anciennes.map((l) => [l.id, l]));
@@ -2371,6 +2383,7 @@ router.patch("/bl/:id", verrouPortail("BON_LIVRAISON"), async (req, res) => {
           produit_id: produitId && UUID_LIGNE_RE.test(produitId) ? produitId : null,
           reference: ancienne ? ancienne.reference : null,
           facture_ligne_id: ancienne ? ancienne.facture_ligne_id : null,
+          description: ancienne ? ancienne.description : null,
         });
       }
       await verifierProduitsLignes(client, req.user.tenantId, aInserer);
@@ -2387,9 +2400,9 @@ router.patch("/bl/:id", verrouPortail("BON_LIVRAISON"), async (req, res) => {
       let ordre = 0;
       for (const l of aInserer) {
         await client.query(
-          `INSERT INTO bon_livraison_ligne (id, bon_livraison_id, ordre, designation, unite, quantite_livree, reference, produit_id, facture_ligne_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [l.id_existant || uuidv4(), id, ordre++, l.designation, l.unite, l.quantite, l.reference, l.produit_id, l.facture_ligne_id]
+          `INSERT INTO bon_livraison_ligne (id, bon_livraison_id, ordre, designation, unite, quantite_livree, reference, produit_id, facture_ligne_id, description)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [l.id_existant || uuidv4(), id, ordre++, l.designation, l.unite, l.quantite, l.reference, l.produit_id, l.facture_ligne_id, l.description]
         );
       }
     }

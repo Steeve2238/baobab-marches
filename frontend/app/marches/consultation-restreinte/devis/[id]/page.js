@@ -16,6 +16,7 @@ import { remisesParLigne } from "../../../../../lib/remiseLignes";
 import EcheancierEditor from "../../../../../lib/components/EcheancierEditor";
 import { echeancierValide, pourApi } from "../../../../../lib/echeancier";
 import LigneProduitOutils from "../../../../../lib/components/LigneProduitOutils";
+import DesignationLigne, { ChampDescriptionLigne } from "../../../../../lib/components/DesignationLigne";
 import MontantLettresBloc, { AvertissementTotalPartiel } from "../../../../../lib/components/MontantLettresBloc";
 import { MENTIONS_PRIX_SUGGEREES, analyserSaisiePrix, ligneApiNonChiffree, mentionLigneApi, montantLigneSaisie } from "../../../../../lib/prixLigne";
 
@@ -215,7 +216,7 @@ export default function DevisDetailPage() {
   }
 
   function ajouterLigneEdition() {
-    setLignesEdition((prev) => [...prev, { designation: "", unite: "U", quantite: 1, prix_unitaire_ht: "" }]);
+    setLignesEdition((prev) => [...prev, { designation: "", description: "", unite: "U", quantite: 1, prix_unitaire_ht: "" }]);
   }
 
   function supprimerLigneEdition(index) {
@@ -246,6 +247,7 @@ export default function DevisDetailPage() {
         ...(echeancierEdition.length > 0 ? { echeancier: pourApi(echeancierEdition) } : {}),
         lignes: lignesEdition.map((l) => ({
           designation: l.designation,
+          description: l.description || "",
           unite: l.unite,
           quantite: Number(l.quantite),
           // Nombre OU mention texte (NC...) : le serveur tranche et recalcule.
@@ -683,6 +685,7 @@ export default function DevisDetailPage() {
                     <tr key={index}>
                       <td style={{ padding: "4px 6px" }}>
                         <input required value={ligne.designation} onChange={(e) => majLigneEdition(index, "designation", e.target.value)} style={inputStyleCompact} />
+<ChampDescriptionLigne valeur={ligne.description} onChange={(v) => majLigneEdition(index, "description", v)} placeholder={t("venteDescriptionLignePlaceholder")} style={inputStyleCompact} />
 <LigneProduitOutils ligne={ligne} onPatch={(champs) => Object.entries(champs).forEach(([k, v]) => majLigneEdition(index, k, v))} />
                       </td>
                       <td style={{ padding: "4px 6px" }}>
@@ -791,7 +794,7 @@ export default function DevisDetailPage() {
             {devis.lignes.map((l) => (
               <tr key={l.id} style={{ borderBottom: "1px solid var(--line-soft)" }}>
                 {(devis.lignes || []).some((l) => l.reference) && <td className="mono" style={{ padding: "6px 4px", fontSize: 12 }}>{l.reference || ""}</td>}
-                <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.designation}</td>
+                <td style={{ padding: "6px 4px", fontSize: 12.5 }}><DesignationLigne ligne={l} /></td>
                 <td style={{ padding: "6px 4px", fontSize: 12.5 }}>{l.unite}</td>
                 <td className="mono" style={{ padding: "6px 4px", fontSize: 12.5, textAlign: "right" }}>{Number(l.quantite).toLocaleString()}</td>
                 {ligneApiNonChiffree(l) ? (
